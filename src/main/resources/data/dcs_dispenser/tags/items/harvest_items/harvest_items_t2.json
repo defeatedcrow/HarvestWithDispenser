@@ -1,0 +1,9 @@
+{
+  "values": [
+  "#forge:shears",
+    {
+      "id": "dcs_climate:main/scythe_brass",
+      "required": false
+    }
+  ]
+}

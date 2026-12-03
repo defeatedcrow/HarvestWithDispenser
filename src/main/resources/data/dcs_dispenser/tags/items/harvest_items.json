@@ -1,0 +1,20 @@
+{
+  "values": [
+    {
+      "id": "#dcs_dispenser:harvest_items/harvest_items_t1",
+      "required": false
+    },
+    {
+      "id": "#dcs_dispenser:harvest_items/harvest_items_t2",
+      "required": false
+    },
+    {
+      "id": "#dcs_dispenser:harvest_items/harvest_items_t3",
+      "required": false
+    },
+    {
+      "id": "#dcs_dispenser:harvest_items/harvest_items_t4",
+      "required": false
+    }
+  ]
+}
