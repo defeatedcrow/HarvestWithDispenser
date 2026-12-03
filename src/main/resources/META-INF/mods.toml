@@ -1,29 +1,26 @@
-
 modLoader="javafml"
-loaderVersion="[35,)"
-issueTrackerURL="https://github.com/defeatedcrow/HarvestWithDispenser/issues/"
-license="All Rights Reserved, see ReadMe (https://github.com/defeatedcrow/HarvestWithDispenser)"
-
+loaderVersion="[47,)"
+license="All rights reserved, Please see homepage."
+issueTrackerURL="https://github.com/defeatedcrow/HarvestWithDispenser/issues"
 [[mods]]
 modId="dcs_dispenser"
-version="3.0.1"
+version="5.0.0"
 displayName="HarvestWithDispenser"
-displayURL="https://defeatedcrow.jp/modwiki/HarvestWithDispenser/"
+displayURL="https://github.com/defeatedcrow/HarvestWithDispenser"
 logoFile="harvest_with_dispenser_200.png"
-credits="defeatedcrow"
 authors="defeatedcrow"
+
 description=""
 
-[[dependencies.dcs_dispenser]]
+[[dependencies.dcs_dispenser]] #optional
     modId="forge"
     mandatory=true
-    versionRange="[35,)"
+    versionRange="[47,)"
     ordering="NONE"
     side="SERVER"
-
 [[dependencies.dcs_dispenser]]
     modId="minecraft"
     mandatory=true
-    versionRange="[1.16.4]"
+    versionRange="[1.20.1,1.21.1)"
     ordering="NONE"
     side="SERVER"

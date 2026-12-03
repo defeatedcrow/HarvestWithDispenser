@@ -1,67 +1,60 @@
 package defeatedcrow.dispenser;
 
-import javax.annotation.Nonnull;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.BlockSource;
+import net.minecraft.core.Direction;
+import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
+import net.minecraft.core.dispenser.DispenseItemBehavior;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.BonemealableBlock;
+import net.minecraft.world.level.block.DispenserBlock;
+import net.minecraft.world.level.block.state.BlockState;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.block.DispenserBlock;
-import net.minecraft.block.IGrowable;
-import net.minecraft.dispenser.IBlockSource;
-import net.minecraft.dispenser.IDispenseItemBehavior;
-import net.minecraft.item.BoneMealItem;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.Direction;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+public class DispenseBonemeal extends ReplaceDispenseBehavior {
 
-public class DispenseBonemeal implements IDispenseItemBehavior {
+	public DispenseBonemeal(DispenseItemBehavior originalIn) {
+		super(originalIn);
+	}
+
+	private final DefaultDispenseItemBehavior dispenseBehavior = new DefaultDispenseItemBehavior();
 
 	@Override
-	@Nonnull
-	public ItemStack dispense(@Nonnull IBlockSource source, @Nonnull ItemStack stack) {
-		if (stack.getItem() instanceof BoneMealItem) {
-			if (apply(source, stack, 2)) {
-				source.getWorld().playEvent(1000, source.getBlockPos(), 0);
-				source.getWorld().playEvent(2000, source.getBlockPos(), source.getBlockState()
-						.get(DispenserBlock.FACING).getIndex());
-			}
-			return stack;
+	public ItemStack dispense(BlockSource source, ItemStack item) {
+		if (!item.isEmpty() && item.is(DispenserHervestDC.BONEMEAL_ITEMS) && applyBonemeal(source)) {
+			BlockPos pos = source.getPos().relative(source.getBlockState().getValue(DispenserBlock.FACING));
+			if (!source.getLevel().isClientSide)
+				source.getLevel().levelEvent(1505, pos, 0);
+			item.shrink(1);
+			return item;
 		} else {
-			return stack;
+			return super.dispense(source, item);
 		}
 	}
 
-	private static boolean apply(@Nonnull IBlockSource source, @Nonnull ItemStack stack, int r) {
-		World world = source.getWorld();
-		Direction face = source.getBlockState().get(DispenserBlock.FACING);
-		BlockPos pos = source.getBlockPos();
-		int range = r;
-		if (!world.isRemote) {
-			boolean success = false;
+	private boolean applyBonemeal(BlockSource source) {
+		ServerLevel level = source.getLevel();
+		Direction face = source.getBlockState().getValue(DispenserBlock.FACING);
+		BlockPos pos = source.getPos();
+		boolean success = false;
 
-			BlockPos pos2 = pos.offset(face, range + 1);
-			for (int y = -1; y <= 1; y++) {
-				for (int x = -range; x <= range; x++) {
-					for (int z = -range; z <= range; z++) {
-						BlockPos p1 = new BlockPos(pos2.getX() + x, pos2.getY() - y, pos2.getZ() + z);
-						BlockState s1 = world.getBlockState(p1);
+		BlockPos pos2 = pos.relative(face, 3);
+		for (int x = pos2.getX() - 2; x <= pos2.getX() + 2; x++) {
+			for (int z = pos2.getZ() - 2; z <= pos2.getZ() + 2; z++) {
+				BlockPos p = new BlockPos(x, pos2.getY(), z);
+				BlockState s = level.getBlockState(p);
 
-						if (s1.getBlock() instanceof IGrowable) {
-							if (BoneMealItem.applyBonemeal(stack.copy(), world, p1) || BoneMealItem.growSeagrass(stack
-									.copy(), world, p1, (Direction) null)) {
-								world.playEvent(2005, p1, 0);
-								success = true;
-							}
-						}
+				if (s.getBlock() instanceof BonemealableBlock crop) {
+					if (crop.isValidBonemealTarget(level, p, s, false) && crop.isBonemealSuccess(level, level.getRandom(), p, s)) {
+						crop.performBonemeal(level, level.getRandom(), p, s);
+						success = true;
 					}
 				}
 			}
-
-			if (success) {
-				stack.shrink(1);
-				return true;
-			}
 		}
-
+		if (success) {
+			return true;
+		}
 		return false;
 	}
 

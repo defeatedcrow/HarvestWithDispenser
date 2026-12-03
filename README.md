@@ -1,16 +1,16 @@
 ﻿# HarvestWithDispenser
-The Mod for Minecraft 1.7.10-1.16.4
+The Mod for Minecraft 1.7.10-1.20.1
 
 ## Project Site
 Please visit my new Wiki: http://defeatedcrow.jp/modwiki/Mainpage
 
 ## Introduction
-- This is a mod for Minecraft(JE).
-- In the case of multiplay, this mod work only on the server-side. (1.15.2-1.16.4 ver only)
+- このmodはマインクラフトJE用です。This is a mod for Minecraft(JE).
+- MC1.15.2～1.20.1版に限り、サーバーのみの導入で動作します。In the case of multiplay, this mod work only on the server-side. (1.15.2-1.20.1 ver only)
 
 ## Current operating environment:
-- Minecraft 1.7.10/1.10.2/1.12.2/1.15.2/1.16.4 
-- MinecraftForge 1588+/2316+/2555+/31.1.0+/35.1.4+
+- Minecraft 1.7.10/1.10.2/1.12.2/1.15.2/1.16.4/1.19.2/1.20.1
+- MinecraftForge 1588+/2316+/2555+/31.1.0+/35.1.4+/43.5.0+/47.4.10+
 - Perhaps this may work with a different version. (I can not guarantee that, sorry.)
    
 ## Licenses
@@ -33,4 +33,4 @@ This mod is distributed under the following license:
  https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
 
 <br>
-(c) defeatedcrow 2017
+(c) defeatedcrow 2026

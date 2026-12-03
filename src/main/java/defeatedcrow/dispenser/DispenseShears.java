@@ -1,318 +1,297 @@
 package defeatedcrow.dispenser;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-
-import javax.annotation.Nonnull;
 
 import com.google.common.collect.Lists;
 
-import net.minecraft.block.BambooBlock;
-import net.minecraft.block.BeehiveBlock;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.CactusBlock;
-import net.minecraft.block.CropsBlock;
-import net.minecraft.block.DispenserBlock;
-import net.minecraft.block.IGrowable;
-import net.minecraft.block.StemBlock;
-import net.minecraft.block.SugarCaneBlock;
-import net.minecraft.block.SweetBerryBushBlock;
-import net.minecraft.block.material.Material;
-import net.minecraft.dispenser.IBlockSource;
-import net.minecraft.dispenser.IDispenseItemBehavior;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.enchantment.Enchantments;
-import net.minecraft.entity.IShearable;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.item.ItemEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.ShearsItem;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.BlockSource;
+import net.minecraft.core.Direction;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
+import net.minecraft.core.dispenser.DispenseItemBehavior;
+import net.minecraft.core.dispenser.OptionalDispenseItemBehavior;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.tileentity.BeehiveTileEntity;
-import net.minecraft.tileentity.DispenserTileEntity;
-import net.minecraft.util.Direction;
-import net.minecraft.util.EntityPredicates;
-import net.minecraft.util.SoundCategory;
-import net.minecraft.util.SoundEvents;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraft.world.server.ServerWorld;
-import net.minecraftforge.common.IForgeShearable;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.items.CapabilityItemHandler;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.BambooStalkBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BonemealableBlock;
+import net.minecraft.world.level.block.CactusBlock;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.DispenserBlock;
+import net.minecraft.world.level.block.MelonBlock;
+import net.minecraft.world.level.block.PumpkinBlock;
+import net.minecraft.world.level.block.StemBlock;
+import net.minecraft.world.level.block.SugarCaneBlock;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
+import net.minecraft.world.level.block.entity.DispenserBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraftforge.common.Tags;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.items.IItemHandler;
 
-public class DispenseShears implements IDispenseItemBehavior {
+public class DispenseShears extends ReplaceDispenseBehavior {
+
+	public DispenseShears(DispenseItemBehavior originalIn) {
+		super(originalIn);
+	}
+
+	private final DefaultDispenseItemBehavior dispenseBehavior = new DefaultDispenseItemBehavior();
 
 	@Override
-	@Nonnull
-	public ItemStack dispense(@Nonnull IBlockSource source, @Nonnull ItemStack stack) {
-		if (RegisterShearsJson.INSTANCE.getRange(stack) > 0 && harvestCrop(source, stack, RegisterShearsJson.INSTANCE
-				.getRange(stack))) {
-			return stack;
-		} else if (isShears(stack)) {
-			if (shearComb(source, stack, RegisterShearsJson.INSTANCE
-					.getRange(stack)) || shear(source, stack, RegisterShearsJson.INSTANCE.getRange(stack))) {
-				source.getWorld().playEvent(1000, source.getBlockPos(), 0);
-				source.getWorld().playEvent(2000, source.getBlockPos(), source.getBlockState()
-						.get(DispenserBlock.FACING).getIndex());
-			}
-			return stack;
-		} else {
-			return stack;
+	public ItemStack dispense(BlockSource source, ItemStack item) {
+		int round = getShearsTier(item);
+		if (round > 0 && harvestCrop(source, item, round)) {
+			BlockPos pos = source.getPos().relative(source.getBlockState().getValue(DispenserBlock.FACING));
+			if (!source.getLevel().isClientSide)
+				source.getLevel().gameEvent((Entity) null, GameEvent.SHEAR, pos);
 		}
+		return original instanceof DefaultDispenseItemBehavior && !(original instanceof OptionalDispenseItemBehavior) ? item : super.dispense(source, item);
 	}
 
-	private boolean isShears(ItemStack stack) {
-		return stack.getItem() instanceof ShearsItem;
+	private int getShearsTier(ItemStack stack) {
+		if (stack.isEmpty())
+			return 0;
+		if (stack.is(DispenserHervestDC.HARVEST_T1))
+			return 1;
+		else if (stack.is(DispenserHervestDC.HARVEST_T2))
+			return 2;
+		else if (stack.is(DispenserHervestDC.HARVEST_T3))
+			return 3;
+		else if (stack.is(DispenserHervestDC.HARVEST_T4))
+			return 4;
+		else if (stack.is(Tags.Items.SHEARS))
+			return 2;
+		else
+			return 0;
 	}
 
-	private boolean harvestCrop(@Nonnull IBlockSource source, @Nonnull ItemStack stack, int r) {
-		World world = source.getWorld();
-		Direction face = source.getBlockState().get(DispenserBlock.FACING);
-		BlockPos pos = source.getBlockPos();
+	private boolean harvestCrop(BlockSource source, ItemStack stack, int r) {
+		ServerLevel level = source.getLevel();
+		Direction face = source.getBlockState().getValue(DispenserBlock.FACING);
+		BlockPos pos = source.getPos();
 		int range = r;
-		if (!world.isRemote) {
-			boolean success = false;
-			IItemHandler inv = null;
-			for (Direction f : Direction.values()) {
-				if (world.getTileEntity(pos.offset(f)) != null && !(world.getTileEntity(pos
-						.offset(f)) instanceof DispenserTileEntity)) {
-					LazyOptional<IItemHandler> inv2 = world.getTileEntity(pos.offset(f))
-							.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, f.getOpposite());
-					if (inv2.isPresent()) {
-						inv = inv2.orElse(null);
-						break;
-					}
-				}
-			}
+		ItemStack tool = stack.copy();
+		int fortune = EnchantmentHelper.getTagEnchantmentLevel(Enchantments.BLOCK_FORTUNE, stack);
 
-			BlockPos pos2 = pos.offset(face, range + 1);
-			for (int y = -1; y <= 1; y++) {
-				for (int x = -range; x <= range; x++) {
-					for (int z = -range; z <= range; z++) {
-						BlockPos p1 = new BlockPos(pos2.getX() + x, pos2.getY() - y, pos2.getZ() + z);
-						BlockState s1 = world.getBlockState(p1);
-
-						List<ItemStack> list = new ArrayList<ItemStack>();
-
-						if (s1.getBlock() instanceof CropsBlock) {
-							CropsBlock crop = (CropsBlock) s1.getBlock();
-							if (crop.isMaxAge(s1)) {
-								List<ItemStack> l1 = crop.getDrops(s1, (ServerWorld) world, p1, world
-										.getTileEntity(p1));
-
-								if (!l1.isEmpty()) {
-									list.addAll(l1);
-									world.setBlockState(p1, crop.getDefaultState());
-								}
-							}
-						} else if (s1.getBlock() instanceof SweetBerryBushBlock) {
-							SweetBerryBushBlock crop = (SweetBerryBushBlock) s1.getBlock();
-							if (!crop.canGrow(world, p1, s1, false)) {
-								List<ItemStack> l1 = crop.getDrops(s1, (ServerWorld) world, p1, world
-										.getTileEntity(p1));
-
-								if (!crop.getItem(world, p1, s1).isEmpty()) {
-									list.addAll(l1);
-									world.setBlockState(p1, crop.getDefaultState());
-								}
-							}
-						} else if (s1.getMaterial() == Material.GOURD) {
-							List<ItemStack> l1 = s1.getBlock().getDrops(s1, (ServerWorld) world, p1, null);
-							if (!l1.isEmpty()) {
-								list.addAll(l1);
-								world.setBlockState(p1, Blocks.AIR.getDefaultState());
-							}
-						} else if (s1.getBlock() instanceof CactusBlock || s1.getBlock() instanceof SugarCaneBlock || s1
-								.getBlock() instanceof BambooBlock) {
-							// Search soil
-							BlockPos bottom = null;
-							for (int i = 1; p1.getY() - i > 1; i++) {
-								if (world.getBlockState(p1.down(i)).getBlock() != s1.getBlock()) {
-									bottom = p1.down(i);
-									break;
-								}
-							}
-							if (bottom != null) {
-								ArrayList<BlockPos> crops = Lists.newArrayList();
-								for (int i = 2; bottom.getY() + i < 255; i++) {
-									if (world.getBlockState(bottom.up(i)).getBlock() != s1.getBlock()) {
-										break;
-									}
-									crops.add(bottom.up(i));
-								}
-								if (!crops.isEmpty()) {
-									crops.sort(Collections.reverseOrder());
-									crops.forEach(target -> {
-										List<ItemStack> l1 = s1.getBlock()
-												.getDrops(s1, (ServerWorld) world, target, null);
-										if (!l1.isEmpty()) {
-											list.addAll(l1);
-											world.setBlockState(target, Blocks.AIR.getDefaultState());
-										}
-									});
-								}
-							}
-						} else if (!(s1.getBlock() instanceof StemBlock) && s1.getBlockState() instanceof IGrowable) {
-							IGrowable crop = (IGrowable) s1.getBlockState();
-							if (!crop.canGrow(world, p1, s1, false)) {
-								List<ItemStack> l1 = s1.getBlock().getDrops(s1, (ServerWorld) world, p1, null);
-
-								if (!l1.isEmpty()) {
-									list.addAll(l1);
-									world.setBlockState(p1, s1.getBlock().getDefaultState());
-								}
-							}
-						}
-
-						if (!list.isEmpty()) {
-							success = true;
-							for (int i = 0; i < list.size(); i++) {
-								ItemStack c1 = list.get(i);
-								ItemStack ret = ItemStack.EMPTY;
-								if (inv != null) {
-									int slot = 0;
-									while (slot < inv.getSlots()) {
-										ret = inv.insertItem(slot, c1, false);
-										if (ret.isEmpty()) {
-											break;
-										} else {
-											slot++;
-										}
-									}
-								} else {
-									ret = c1;
-								}
-								if (!ret.isEmpty()) {
-									ItemEntity drop = new ItemEntity(world, pos.offset(face.getOpposite())
-											.getX() + 0.5D, pos.offset(face.getOpposite()).getY() + 0.5D, pos
-													.offset(face.getOpposite()).getZ() + 0.5D, ret);
-									world.addEntity(drop);
-								}
-							}
-						}
-					}
-				}
-			}
-
-			if (success) {
-				if (stack.attemptDamageItem(1, world.rand, null)) {
-					stack.setCount(0);
-				}
-				world.playEvent(1000, pos, 0);
-				world.playEvent(2000, pos, face.getIndex());
-				return true;
+		boolean success = false;
+		IItemHandler inv = null;
+		for (Direction f : Direction.values()) {
+			if (level.getBlockEntity(pos.relative(f)) != null && !(level.getBlockEntity(pos.relative(f)) instanceof DispenserBlockEntity)) {
+				inv = level.getBlockEntity(pos.relative(f)).getCapability(ForgeCapabilities.ITEM_HANDLER, f.getOpposite()).map(handler -> handler).orElse(null);
+				break;
 			}
 		}
 
-		return false;
+		BlockPos pos2 = pos.relative(face, range + 1);
+		for (int x = pos2.getX() - range; x <= pos2.getX() + range; x++) {
+			for (int z = pos2.getZ() - range; z <= pos2.getZ() + range; z++) {
+				for (int y = pos2.getY() + 2; y >= pos2.getY() - 2; y--) {
+					BlockPos p2 = new BlockPos(x, y, z);
+					BlockState s2 = level.getBlockState(p2);
 
-	}
+					List<ItemStack> list = new ArrayList<>();
 
-	/* method from vanilla */
-
-	private static boolean shearComb(@Nonnull IBlockSource source, @Nonnull ItemStack stack, int r) {
-		World world = source.getWorld();
-		Direction face = source.getBlockState().get(DispenserBlock.FACING);
-		BlockPos pos = source.getBlockPos().offset(face);
-		BlockState blockstate = world.getBlockState(pos);
-		if (blockstate.isIn(BlockTags.BEEHIVES)) {
-			int i = blockstate.get(BeehiveBlock.HONEY_LEVEL);
-			if (i >= 5) {
-				world.playSound((PlayerEntity) null, pos, SoundEvents.BLOCK_BEEHIVE_SHEAR, SoundCategory.BLOCKS, 1.0F, 1.0F);
-				BeehiveBlock.dropHoneyComb(world, pos);
-				((BeehiveBlock) blockstate.getBlock())
-						.takeHoney(world, blockstate, pos, (PlayerEntity) null, BeehiveTileEntity.State.BEE_RELEASED);
-				if (stack.attemptDamageItem(1, world.rand, null)) {
-					stack.setCount(0);
-				}
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	private static boolean shear(@Nonnull IBlockSource source, @Nonnull ItemStack stack, int r) {
-		World world = source.getWorld();
-		Direction face = source.getBlockState().get(DispenserBlock.FACING);
-		BlockPos pos = source.getBlockPos();
-		int range = r;
-		if (!world.isRemote) {
-			boolean success = false;
-			IItemHandler inv = null;
-			for (Direction f : Direction.values()) {
-				if (world.getTileEntity(pos.offset(f)) != null && !(world.getTileEntity(pos
-						.offset(f)) instanceof DispenserTileEntity)) {
-					LazyOptional<IItemHandler> inv2 = world.getTileEntity(pos.offset(f))
-							.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, f.getOpposite());
-					if (inv2.isPresent()) {
-						inv = inv2.orElse(null);
-						break;
+					if (DispenserHervestDC.loadedHaC && HaCPlugin.isHarvestableCrop(s2)) {
+						//DispenserHervestDC.LOGGER.info("hac_plugin");
+						List<ItemStack> ret = HaCPlugin.getHarvest(s2, fortune);
+						if (!ret.isEmpty()) {
+							list.addAll(ret);
+							level.setBlock(p2, HaCPlugin.setGroundState(s2), 2);
+						}
+					} else if (DispenserHervestDC.loadedAgri && AgriPlugin.isHarvestableCrop(level, p2)) {
+						//DispenserHervestDC.LOGGER.info("agricraft_plugin");
+						List<ItemStack> ret = Lists.newArrayList();
+						if (AgriPlugin.getHarvest(level, p2, ret) && !ret.isEmpty()) {
+							list.addAll(ret);
+						}
+					} else if (canHarvestVanilla(s2, level, p2)) {
+						if (s2.getBlock() instanceof CropBlock crop) {
+							list.addAll(getHarvestCrops(s2, level, p2, tool));
+							level.setBlock(p2, getInitState(s2, level, p2), 3);
+						} else if (s2.getBlock() instanceof CactusBlock || s2.getBlock() instanceof SugarCaneBlock || s2.getBlock() instanceof BambooStalkBlock) {
+							NonNullList<BlockPos> l = getTopAndBottom(level, p2, s2.getBlock());
+							list.addAll(getHarvestReeds(s2, level, p2, tool, l, s2.getBlock()));
+						} else if (s2.getBlock() instanceof PumpkinBlock || s2.getBlock() instanceof MelonBlock) {
+							list.addAll(getHarvestCrops(s2, level, p2, tool));
+							level.setBlock(p2, Blocks.AIR.defaultBlockState(), 3);
+						} else if (!s2.is(BlockTags.DIRT) && !(s2.getBlock() instanceof StemBlock) && s2.getBlock() instanceof BonemealableBlock crop) {
+							list.addAll(getHarvestCrops(s2, level, p2, tool));
+							level.setBlock(p2, getInitState(s2, level, p2), 3);
+						}
+					} else if (s2.getBlock() instanceof SweetBerryBushBlock crop && s2.getValue(BlockStateProperties.AGE_3) == 3) {
+						list.addAll(getHarvestCrops(s2, level, p2, tool));
+						level.setBlock(p2, s2.setValue(BlockStateProperties.AGE_3, 0), 3);
 					}
-				}
-			}
 
-			List<ItemStack> list = new ArrayList<ItemStack>();
-
-			for (LivingEntity livingentity : world.getEntitiesWithinAABB(LivingEntity.class, new AxisAlignedBB(pos
-					.offset(face)), EntityPredicates.NOT_SPECTATING)) {
-				if (livingentity instanceof IForgeShearable) {
-					IForgeShearable ishearable = (IForgeShearable) livingentity;
-					int fortune = EnchantmentHelper.getEnchantmentLevel(Enchantments.FORTUNE, stack);
-					if (ishearable.isShearable(stack, world, pos.offset(face))) {
-						list.addAll(ishearable.onSheared(null, stack, world, pos.offset(face), fortune));
-					}
-				} else if (livingentity instanceof IShearable) {
-					IShearable ishearable = (IShearable) livingentity;
-					if (ishearable.isShearable()) {
-						ishearable.shear(SoundCategory.BLOCKS);
+					if (!list.isEmpty()) {
 						success = true;
-					}
-				}
-			}
-
-			if (!list.isEmpty()) {
-				success = true;
-				for (int i = 0; i < list.size(); i++) {
-					ItemStack c1 = list.get(i);
-					ItemStack ret = ItemStack.EMPTY;
-					if (inv != null) {
-						int slot = 0;
-						while (slot < inv.getSlots()) {
-							ret = inv.insertItem(slot, c1, false);
-							if (ret.isEmpty()) {
-								break;
+						for (ItemStack c1 : list) {
+							ItemStack ret = ItemStack.EMPTY;
+							if (inv != null) {
+								int slot = 0;
+								while (slot < inv.getSlots()) {
+									ret = inv.insertItem(slot, c1, false);
+									if (ret.isEmpty()) {
+										break;
+									} else {
+										slot++;
+									}
+								}
 							} else {
-								slot++;
+								ret = c1;
+							}
+							if (!ret.isEmpty()) {
+								ItemEntity drop = new ItemEntity(level, pos.relative(face).getX() + 0.5D, pos.relative(face).getY() + 0.5D, pos.relative(face).getZ() + 0.5D, ret);
+								level.addFreshEntity(drop);
 							}
 						}
-					} else {
-						ret = c1;
-					}
-					if (!ret.isEmpty()) {
-						ItemEntity drop = new ItemEntity(world, pos.offset(face.getOpposite()).getX() + 0.5D, pos
-								.offset(face.getOpposite()).getY() + 0.5D, pos.offset(face.getOpposite()).getZ() + 0.5D,
-								ret);
-						world.addEntity(drop);
 					}
 				}
-			}
-
-			if (success) {
-				if (stack.attemptDamageItem(1, world.rand, null)) {
-					stack.setCount(0);
-				}
-				return true;
 			}
 		}
 
+		if (success) {
+			if (stack.hurt(1, level.getRandom(), null)) {
+				stack.setCount(0);
+			}
+			return true;
+		}
+
 		return false;
+
+	}
+
+	public boolean canHarvestVanilla(BlockState state, ServerLevel world, BlockPos pos) {
+		if (state.getBlock() instanceof CropBlock crop) {
+			return crop.isMaxAge(state);
+		} else if (state.getBlock() instanceof CactusBlock || state.getBlock() instanceof SugarCaneBlock || state.getBlock() instanceof BambooStalkBlock || state.getBlock() instanceof PumpkinBlock
+		    || state.getBlock() instanceof MelonBlock) {
+			return true;
+		} else if (!state.is(BlockTags.DIRT) && !(state.getBlock() instanceof StemBlock) && state.getBlock() instanceof BonemealableBlock crop) {
+			return isMaxAge(state, world, pos);
+		}
+		return false;
+	}
+
+	public List<ItemStack> getHarvestCrops(BlockState state, ServerLevel world, BlockPos pos, ItemStack tool) {
+		List<ItemStack> list = new ArrayList<>(Block.getDrops(state, world, pos, world.getBlockEntity(pos), null, tool.copy()));
+		return list;
+	}
+
+	public List<ItemStack> getHarvestReeds(BlockState state, ServerLevel world, BlockPos pos, ItemStack tool, NonNullList<BlockPos> l, Block target) {
+		List<ItemStack> list = new ArrayList<>();
+		int h = l.get(1).getY() - l.get(0).getY();
+		if (h > 0) {
+			for (int i = 0; i < h; i++) {
+				BlockPos p2 = l.get(1).below(i);
+				if (world.getBlockState(p2).is(target)) {
+					list.addAll(Block.getDrops(state, world, p2, world.getBlockEntity(p2), null, tool.copy()));
+					world.setBlock(p2, Blocks.AIR.defaultBlockState(), 2);
+				}
+			}
+		}
+		return list;
+	}
+
+	private boolean isMaxAge(BlockState state, ServerLevel world, BlockPos pos) {
+		if (state.hasProperty(BlockStateProperties.AGE_1)) {
+			return state.getValue(BlockStateProperties.AGE_1) == 1;
+		} else if (state.hasProperty(BlockStateProperties.AGE_2)) {
+			return state.getValue(BlockStateProperties.AGE_2) == 2;
+		} else if (state.hasProperty(BlockStateProperties.AGE_3)) {
+			return state.getValue(BlockStateProperties.AGE_3) == 3;
+		} else if (state.hasProperty(BlockStateProperties.AGE_4)) {
+			return state.getValue(BlockStateProperties.AGE_4) == 4;
+		} else if (state.hasProperty(BlockStateProperties.AGE_5)) {
+			return state.getValue(BlockStateProperties.AGE_5) == 5;
+		} else if (state.hasProperty(BlockStateProperties.AGE_7)) {
+			return state.getValue(BlockStateProperties.AGE_7) == 7;
+		} else if (state.hasProperty(BlockStateProperties.AGE_15)) {
+			return state.getValue(BlockStateProperties.AGE_15) == 15;
+		} else if (state.hasProperty(BlockStateProperties.AGE_25)) {
+			return state.getValue(BlockStateProperties.AGE_25) == 25;
+		} else if (state.getBlock() instanceof BonemealableBlock crop) {
+			return !crop.isValidBonemealTarget(world, pos, state, false);
+		} else {
+			return false;
+		}
+	}
+
+	public BlockState getInitState(BlockState state, ServerLevel world, BlockPos pos) {
+		List<ItemStack> list = new ArrayList<>();
+		if (state.hasProperty(BlockStateProperties.AGE_1)) {
+			return state.setValue(BlockStateProperties.AGE_1, 0);
+		} else if (state.hasProperty(BlockStateProperties.AGE_2)) {
+			return state.setValue(BlockStateProperties.AGE_2, 0);
+		} else if (state.hasProperty(BlockStateProperties.AGE_3)) {
+			return state.setValue(BlockStateProperties.AGE_3, 0);
+		} else if (state.hasProperty(BlockStateProperties.AGE_4)) {
+			return state.setValue(BlockStateProperties.AGE_4, 0);
+		} else if (state.hasProperty(BlockStateProperties.AGE_5)) {
+			return state.setValue(BlockStateProperties.AGE_5, 0);
+		} else if (state.hasProperty(BlockStateProperties.AGE_7)) {
+			return state.setValue(BlockStateProperties.AGE_7, 0);
+		} else if (state.hasProperty(BlockStateProperties.AGE_15)) {
+			return state.setValue(BlockStateProperties.AGE_15, 0);
+		} else if (state.hasProperty(BlockStateProperties.AGE_25)) {
+			return state.setValue(BlockStateProperties.AGE_25, 0);
+		} else if (state.getBlock() instanceof CactusBlock || state.getBlock() instanceof SugarCaneBlock || state.getBlock() instanceof BambooStalkBlock) {
+			NonNullList<BlockPos> l = getTopAndBottom(world, pos, state.getBlock());
+			int h = l.get(1).getY() - l.get(0).getY();
+			if (h > 0) {
+				BlockPos top = l.get(1);
+				for (int i = 0; i < h; i++) {
+					world.setBlock(top.below(i), Blocks.AIR.defaultBlockState(), 2);
+				}
+			}
+			if (pos.getY() == l.get(0).getY()) {
+				return state;
+			} else {
+				return Blocks.AIR.defaultBlockState();
+			}
+		} else if (!(state.getBlock() instanceof StemBlock) && state.getBlock() instanceof BonemealableBlock) {
+			return state.getBlock().defaultBlockState();
+		}
+		return state.getBlock().defaultBlockState();
+	}
+
+	public static NonNullList<BlockPos> getTopAndBottom(ServerLevel world, BlockPos pos, Block target) {
+		NonNullList<BlockPos> ret = NonNullList.withSize(2, pos);
+		// 頂点の検索
+		BlockPos p2 = pos;
+		int y1 = 0;
+		for (int i = 0; pos.getY() + i < 254; i++) {
+			BlockState ud = world.getBlockState(p2.above(i));
+			BlockState up = world.getBlockState(p2.above(i + 1));
+			if (ud.getBlock() == target && up.getBlock() == target) {
+				y1 = i + 1;
+			} else {
+				break;
+			}
+		}
+		int y2 = 0;
+		for (int i = 0; pos.getY() - i > 1; i++) {
+			BlockState ud = world.getBlockState(p2.below(i + 1));
+			BlockState up = world.getBlockState(p2.below(i));
+			if (ud.getBlock() == target && up.getBlock() == target) {
+				y2 = i + 1;
+			} else {
+				break;
+			}
+		}
+		ret.set(0, pos.below(y2));
+		ret.set(1, pos.above(y1));
+		return ret;
 	}
 
 }

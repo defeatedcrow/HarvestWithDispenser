@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "defeatedcrow.dispenser.mixin",
+  "refmap": "dcs_dispenser.refmap.json",
+  "minVersion": "0.7",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "DispenserMixin"
+  ],
+  "client": [],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
